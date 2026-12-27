@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Endgültiges Löschen archivierter Sitzungen",
+    "description": "Löscht archivierte Sitzungen endgültig über das Zeilenmenü und entfernt Protokolle, Projektionscache und Arbeitsbereichsverweise gemeinsam.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Archived session purge",
+    "description": "Permanently delete archived sessions from the session row menu, removing logs, projection cache, and workspace references together.",
+    "detail": "docs/DETAIL.md"
+  }
+}

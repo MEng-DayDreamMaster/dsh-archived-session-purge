@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Purga de sesiones archivadas",
+    "description": "Elimina permanentemente sesiones archivadas desde el menú de la fila, borrando registros, caché de proyecciones y referencias del espacio de trabajo.",
+    "detail": "docs/DETAIL.md"
+  }
+}

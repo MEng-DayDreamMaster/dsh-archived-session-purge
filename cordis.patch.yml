@@ -1,0 +1,5 @@
+# Mount the Host half. The browser half is discovered through the package's
+# `dsh.client` section and served as the `./client` module.
+- insert:
+    - id: archived-session-purge
+      name: dsh-archived-session-purge
