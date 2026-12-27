@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Expurgo de sessões arquivadas",
+    "title": "dsh-archived-session-purge",
     "description": "Exclui permanentemente sessões arquivadas pelo menu da linha, removendo logs, cache de projeções e referências da área de trabalho.",
     "detail": "docs/DETAIL.md"
   }

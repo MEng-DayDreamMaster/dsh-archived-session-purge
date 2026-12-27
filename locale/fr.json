@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Purge des sessions archivées",
+    "title": "dsh-archived-session-purge",
     "description": "Supprime définitivement les sessions archivées depuis le menu de la ligne, en nettoyant journaux, cache de projections et références d'espace de travail.",
     "detail": "docs/DETAIL.md"
   }

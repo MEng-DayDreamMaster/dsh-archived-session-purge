@@ -1,7 +1,7 @@
 {
   "name": "dsh-archived-session-purge",
-  "version": "1.0.0",
-  "description": "Permanently delete archived sessions from the DeepSeek Harness sidebar, cleaning logs, projection cache, and workspace references together.",
+  "version": "1.1.0",
+  "description": "Permanently delete archived sessions from the DeepSeek Harness sidebar, cleaning logs, projection cache, and workspace references together, and finishing scheduled deletions after restart when a session is still loaded.",
   "license": "MIT",
   "author": "MEng-DayDreamMaster",
   "homepage": "https://github.com/MEng-DayDreamMaster/dsh-archived-session-purge#readme",

@@ -26,137 +26,178 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const NS = 'archivedPurge'
     const PURGE_PATH = '/api/archived-session-purge/delete'
+    const PENDING_PATH = '/api/archived-session-purge/pending'
     const ICON_KEY = 'archivedSessionPurge.trash'
     const REQUEST_TIMEOUT_MS = 20000
 
     const DICTS = {
       zh: {
         'menu.label': '永久删除会话',
+        'menu.pending': '已安排删除',
         'dialog.title': '永久删除此会话？',
-        'dialog.body': '这会从所有列表、工作区与归档记录中移除该会话，并删除它在本机的全部日志文件。删除后无法恢复，也无法重新打开。附件文件不在此次删除范围内。',
+        'dialog.body': '这会从所有列表、工作区与归档记录中移除该会话，并删除它在本机的全部日志文件。删除后无法恢复，也无法重新打开。若会话仍被当前运行的 DSH 加载着，删除会安排到下次启动时完成；在此之前取消归档即可撤销。附件文件不在此次删除范围内。',
         'dialog.id': '会话 ID',
         'dialog.cancel': '取消',
         'dialog.confirm': '永久删除',
         'dialog.busy': '正在删除…',
-        'dialog.resident': '该会话仍被本次运行的 Harness 加载着，现在删除会被内存中的副本覆盖。请重启 DeepSeek Harness 后再删除。',
+        'dialog.pendingUnavailable': '该会话仍被当前运行的 DSH 加载着，但暂时无法保存待删除安排。请稍后重试，或重启 DSH 后再删除。',
+        'dialog.notArchived': '该会话已不在归档列表中，待删除安排已取消。',
         'dialog.active': '该会话仍有进行中的工作：{kinds}。请先停止后再删除。',
         'dialog.error': '删除失败：{message}',
         'dialog.partial': '会话记录已清理，但仍有本地文件未删除：{path}。请重试。',
         'dialog.incomplete': '清理未完成，请重试。',
         'dialog.timeout': '删除请求超时，请重试。',
         'toast.deleted': '已永久删除“{title}”',
+        'toast.pending': '已安排删除“{title}”，重启后将永久销毁会话；重启前取消归档可撤销',
+        'hover.pending': '已安排删除，重启后将永久销毁会话',
+        'row.pending.aria': '已安排删除，重启后将永久销毁此会话',
       },
       en: {
         'menu.label': 'Delete session permanently',
+        'menu.pending': 'Deletion scheduled',
         'dialog.title': 'Delete this session permanently?',
-        'dialog.body': 'This removes the session from every list, workspace, and archived record, and deletes all of its log files on this machine. It cannot be restored or reopened. Attachments are not deleted.',
+        'dialog.body': 'This removes the session from every list, workspace, and archived record, and deletes all of its log files on this machine. It cannot be restored or reopened. If the session is still loaded in the running DSH, deletion is scheduled to finish after the next restart; unarchive it before then to cancel. Attachments are not deleted.',
         'dialog.id': 'Session ID',
         'dialog.cancel': 'Cancel',
         'dialog.confirm': 'Delete permanently',
         'dialog.busy': 'Deleting…',
-        'dialog.resident': 'This session is still loaded in the running Harness, so a deletion now would be overwritten by the live copy. Restart DeepSeek Harness, then delete it again.',
+        'dialog.pendingUnavailable': 'This session is still loaded in the running DSH, and a deferred deletion cannot be saved right now. Try again later, or restart DSH and delete it again.',
+        'dialog.notArchived': 'This session is no longer archived; its scheduled deletion was canceled.',
         'dialog.active': 'The session still has running work: {kinds}. Stop it before deleting.',
         'dialog.error': 'Delete failed: {message}',
         'dialog.partial': 'The session records were cleaned up, but some local files remain: {path}. Retry to finish.',
         'dialog.incomplete': 'Cleanup is incomplete. Retry.',
         'dialog.timeout': 'The delete request timed out. Retry.',
         'toast.deleted': 'Permanently deleted “{title}”.',
+        'toast.pending': 'Deletion of “{title}” is scheduled. It will be permanently destroyed after restart; unarchive it before then to cancel.',
+        'hover.pending': 'Deletion scheduled. The session will be permanently destroyed after restart.',
+        'row.pending.aria': 'Deletion scheduled; this session will be permanently destroyed after restart.',
       },
       ja: {
         'menu.label': 'セッションを完全に削除',
+        'menu.pending': '削除を予約済み',
         'dialog.title': 'このセッションを完全に削除しますか？',
-        'dialog.body': 'すべての一覧、ワークスペース、アーカイブ記録から削除し、この端末上のログファイルも削除します。元に戻すことも、再度開くこともできません。添付ファイルは削除されません。',
+        'dialog.body': 'すべての一覧、ワークスペース、アーカイブ記録から削除し、この端末上のログファイルも削除します。元に戻すことも、再度開くこともできません。セッションが実行中の DSH に読み込まれている場合、削除は次回起動時に完了するよう予約されます。その前にアーカイブを解除すると取り消せます。添付ファイルは削除されません。',
         'dialog.id': 'セッション ID',
         'dialog.cancel': 'キャンセル',
         'dialog.confirm': '完全に削除',
         'dialog.busy': '削除中…',
-        'dialog.resident': 'このセッションは実行中の Harness に読み込まれています。今削除してもメモリ上のコピーに上書きされます。DeepSeek Harness を再起動してから削除してください。',
+        'dialog.pendingUnavailable': 'このセッションは実行中の DSH に読み込まれていますが、削除の予約を保存できません。しばらくしてから再試行するか、DSH を再起動してから削除してください。',
+        'dialog.notArchived': 'このセッションはアーカイブされていません。削除の予約は取り消されました。',
         'dialog.active': 'このセッションには実行中の作業があります：{kinds}。停止してから削除してください。',
         'dialog.error': '削除に失敗しました：{message}',
         'dialog.partial': 'セッションの記録は片付けましたが、ローカルファイルが残っています：{path}。再試行してください。',
         'dialog.incomplete': '後片付けが完了していません。再試行してください。',
         'dialog.timeout': '削除リクエストがタイムアウトしました。再試行してください。',
         'toast.deleted': '「{title}」を完全に削除しました。',
+        'toast.pending': '「{title}」の削除を予約しました。再起動後に完全に破棄されます。再起動前にアーカイブを解除すると取り消せます。',
+        'hover.pending': '削除を予約しました。再起動後にセッションは完全に破棄されます。',
+        'row.pending.aria': '削除を予約済み。再起動後にこのセッションは完全に破棄されます。',
       },
       es: {
         'menu.label': 'Eliminar sesión permanentemente',
+        'menu.pending': 'Eliminación programada',
         'dialog.title': '¿Eliminar esta sesión permanentemente?',
-        'dialog.body': 'Se quitará de todas las listas, espacios de trabajo y registros archivados, y se borrarán todos sus archivos de registro en este equipo. No se puede restaurar ni volver a abrir. Los archivos adjuntos no se eliminan.',
+        'dialog.body': 'Se quitará de todas las listas, espacios de trabajo y registros archivados, y se borrarán todos sus archivos de registro en este equipo. No se puede restaurar ni volver a abrir. Si la sesión sigue cargada en el DSH en ejecución, la eliminación se programará para completarse tras el próximo reinicio; desarchívala antes para cancelarla. Los archivos adjuntos no se eliminan.',
         'dialog.id': 'ID de sesión',
         'dialog.cancel': 'Cancelar',
         'dialog.confirm': 'Eliminar permanentemente',
         'dialog.busy': 'Eliminando…',
-        'dialog.resident': 'La sesión sigue cargada en el Harness en ejecución; eliminarla ahora sería sobrescrito por la copia en memoria. Reinicia DeepSeek Harness y vuelve a eliminarla.',
+        'dialog.pendingUnavailable': 'La sesión sigue cargada en el DSH en ejecución y no se puede guardar una eliminación programada ahora mismo. Reintenta más tarde o reinicia DSH y vuelve a eliminarla.',
+        'dialog.notArchived': 'La sesión ya no está archivada; su eliminación programada se canceló.',
         'dialog.active': 'La sesión aún tiene trabajo en curso: {kinds}. Detenlo antes de eliminar.',
         'dialog.error': 'Error al eliminar: {message}',
         'dialog.partial': 'Se limpiaron los registros de la sesión, pero quedan archivos locales: {path}. Reintenta para terminar.',
         'dialog.incomplete': 'La limpieza quedó incompleta. Reintenta.',
         'dialog.timeout': 'La solicitud de eliminación agotó el tiempo. Reintenta.',
         'toast.deleted': 'Se eliminó permanentemente «{title}».',
+        'toast.pending': 'Se programó la eliminación de «{title}». Se destruirá permanentemente después de reiniciar; desarchívala antes para cancelar.',
+        'hover.pending': 'Eliminación programada. La sesión se destruirá permanentemente después de reiniciar.',
+        'row.pending.aria': 'Eliminación programada; esta sesión se destruirá permanentemente después de reiniciar.',
       },
       fr: {
         'menu.label': 'Supprimer définitivement la session',
+        'menu.pending': 'Suppression programmée',
         'dialog.title': 'Supprimer définitivement cette session ?',
-        'dialog.body': 'La session sera retirée de toutes les listes, espaces de travail et archives, et tous ses fichiers journaux sur cet appareil seront supprimés. Elle ne pourra être ni restaurée ni rouverte. Les fichiers joints ne sont pas supprimés.',
+        'dialog.body': 'La session sera retirée de toutes les listes, espaces de travail et archives, et tous ses fichiers journaux sur cet appareil seront supprimés. Elle ne pourra être ni restaurée ni rouverte. Si la session est encore chargée dans le DSH en cours, la suppression sera programmée pour s’achever au prochain redémarrage ; désarchivez-la avant pour l’annuler. Les fichiers joints ne sont pas supprimés.',
         'dialog.id': 'ID de session',
         'dialog.cancel': 'Annuler',
         'dialog.confirm': 'Supprimer définitivement',
         'dialog.busy': 'Suppression…',
-        'dialog.resident': 'La session est encore chargée dans le Harness en cours ; une suppression maintenant serait écrasée par la copie en mémoire. Redémarrez DeepSeek Harness, puis supprimez-la à nouveau.',
+        'dialog.pendingUnavailable': 'La session est encore chargée dans le DSH en cours et une suppression programmée ne peut pas être enregistrée pour le moment. Réessayez plus tard ou redémarrez DSH avant de la supprimer.',
+        'dialog.notArchived': 'La session n’est plus archivée ; sa suppression programmée a été annulée.',
         'dialog.active': 'La session a encore du travail en cours : {kinds}. Arrêtez-le avant de supprimer.',
         'dialog.error': 'Échec de la suppression : {message}',
         'dialog.partial': 'Les enregistrements de la session sont nettoyés, mais des fichiers locaux subsistent : {path}. Réessayez pour terminer.',
         'dialog.incomplete': 'Le nettoyage est incomplet. Réessayez.',
         'dialog.timeout': 'La demande de suppression a expiré. Réessayez.',
         'toast.deleted': '« {title} » supprimé définitivement.',
+        'toast.pending': 'La suppression de « {title} » est programmée. Elle sera définitivement détruite après le redémarrage ; désarchivez-la avant pour l’annuler.',
+        'hover.pending': 'Suppression programmée. La session sera définitivement détruite après le redémarrage.',
+        'row.pending.aria': 'Suppression programmée ; cette session sera définitivement détruite après le redémarrage.',
       },
       de: {
         'menu.label': 'Sitzung endgültig löschen',
+        'menu.pending': 'Löschen geplant',
         'dialog.title': 'Diese Sitzung endgültig löschen?',
-        'dialog.body': 'Die Sitzung wird aus allen Listen, Arbeitsbereichen und Archivaufzeichnungen entfernt und alle zugehörigen Protokolldateien auf diesem Gerät werden gelöscht. Sie kann weder wiederhergestellt noch erneut geöffnet werden. Anhänge werden nicht gelöscht.',
+        'dialog.body': 'Die Sitzung wird aus allen Listen, Arbeitsbereichen und Archivaufzeichnungen entfernt und alle zugehörigen Protokolldateien auf diesem Gerät werden gelöscht. Sie kann weder wiederhergestellt noch erneut geöffnet werden. Ist die Sitzung noch im laufenden DSH geladen, wird das Löschen für den Abschluss nach dem nächsten Neustart geplant; archiviere sie vorher zurück, um es abzubrechen. Anhänge werden nicht gelöscht.',
         'dialog.id': 'Sitzungs-ID',
         'dialog.cancel': 'Abbrechen',
         'dialog.confirm': 'Endgültig löschen',
         'dialog.busy': 'Wird gelöscht…',
-        'dialog.resident': 'Die Sitzung ist noch im laufenden Harness geladen; ein Löschen jetzt würde von der Kopie im Speicher überschrieben. Starte DeepSeek Harness neu und lösche sie dann erneut.',
+        'dialog.pendingUnavailable': 'Die Sitzung ist noch im laufenden DSH geladen, und ein geplantes Löschen kann derzeit nicht gespeichert werden. Versuche es später erneut oder starte DSH neu und lösche sie dann erneut.',
+        'dialog.notArchived': 'Die Sitzung ist nicht mehr archiviert; das geplante Löschen wurde abgebrochen.',
         'dialog.active': 'Die Sitzung hat noch laufende Arbeit: {kinds}. Beende sie vor dem Löschen.',
         'dialog.error': 'Löschen fehlgeschlagen: {message}',
         'dialog.partial': 'Die Sitzungsdaten wurden bereinigt, aber einige lokale Dateien bleiben: {path}. Versuche es erneut, um abzuschließen.',
         'dialog.incomplete': 'Die Bereinigung ist unvollständig. Versuche es erneut.',
         'dialog.timeout': 'Die Löschanfrage ist abgelaufen. Versuche es erneut.',
         'toast.deleted': '„{title}“ endgültig gelöscht.',
+        'toast.pending': 'Das Löschen von „{title}“ ist geplant. Die Sitzung wird nach dem Neustart endgültig zerstört; archiviere sie vorher zurück, um es abzubrechen.',
+        'hover.pending': 'Löschen geplant. Die Sitzung wird nach dem Neustart endgültig zerstört.',
+        'row.pending.aria': 'Löschen geplant; diese Sitzung wird nach dem Neustart endgültig zerstört.',
       },
       ru: {
         'menu.label': 'Удалить сеанс навсегда',
+        'menu.pending': 'Удаление запланировано',
         'dialog.title': 'Удалить этот сеанс навсегда?',
-        'dialog.body': 'Сеанс будет удалён из всех списков, рабочих областей и архивных записей, а все его файлы журнала на этом устройстве будут удалены. Восстановить или снова открыть его нельзя. Вложения не удаляются.',
+        'dialog.body': 'Сеанс будет удалён из всех списков, рабочих областей и архивных записей, а все его файлы журнала на этом устройстве будут удалены. Восстановить или снова открыть его нельзя. Если сеанс всё ещё загружен в работающий DSH, удаление будет запланировано на завершение после следующего перезапуска; до этого разархивируйте его, чтобы отменить. Вложения не удаляются.',
         'dialog.id': 'ID сеанса',
         'dialog.cancel': 'Отмена',
         'dialog.confirm': 'Удалить навсегда',
         'dialog.busy': 'Удаление…',
-        'dialog.resident': 'Сеанс всё ещё загружен в работающий Harness; удаление сейчас будет перезаписано копией в памяти. Перезапустите DeepSeek Harness и удалите его снова.',
+        'dialog.pendingUnavailable': 'Сеанс всё ещё загружен в работающий DSH, и отложенное удаление сейчас нельзя сохранить. Повторите попытку позже или перезапустите DSH и удалите его снова.',
+        'dialog.notArchived': 'Сеанс больше не находится в архиве; запланированное удаление отменено.',
         'dialog.active': 'В сеансе ещё выполняется работа: {kinds}. Остановите её перед удалением.',
         'dialog.error': 'Не удалось удалить: {message}',
         'dialog.partial': 'Записи сеанса очищены, но локальные файлы остались: {path}. Повторите попытку.',
         'dialog.incomplete': 'Очистка не завершена. Повторите попытку.',
         'dialog.timeout': 'Запрос на удаление истёк. Повторите попытку.',
         'toast.deleted': 'Сеанс «{title}» удалён навсегда.',
+        'toast.pending': 'Удаление сеанса «{title}» запланировано. После перезапуска он будет полностью уничтожен; до этого разархивируйте его, чтобы отменить.',
+        'hover.pending': 'Удаление запланировано. После перезапуска сеанс будет полностью уничтожен.',
+        'row.pending.aria': 'Удаление запланировано; после перезапуска этот сеанс будет полностью уничтожен.',
       },
       pt: {
         'menu.label': 'Excluir sessão permanentemente',
+        'menu.pending': 'Exclusão agendada',
         'dialog.title': 'Excluir esta sessão permanentemente?',
-        'dialog.body': 'A sessão será removida de todas as listas, áreas de trabalho e registros arquivados, e todos os seus arquivos de log neste dispositivo serão apagados. Não é possível restaurar nem reabrir. Os anexos não são excluídos.',
+        'dialog.body': 'A sessão será removida de todas as listas, áreas de trabalho e registros arquivados, e todos os seus arquivos de log neste dispositivo serão apagados. Não é possível restaurar nem reabrir. Se a sessão ainda estiver carregada no DSH em execução, a exclusão será agendada para terminar após a próxima reinicialização; desarquive-a antes para cancelar. Os anexos não são excluídos.',
         'dialog.id': 'ID da sessão',
         'dialog.cancel': 'Cancelar',
         'dialog.confirm': 'Excluir permanentemente',
         'dialog.busy': 'Excluindo…',
-        'dialog.resident': 'A sessão ainda está carregada no Harness em execução; excluir agora seria sobrescrito pela cópia em memória. Reinicie o DeepSeek Harness e exclua novamente.',
+        'dialog.pendingUnavailable': 'A sessão ainda está carregada no DSH em execução e não é possível salvar uma exclusão agendada agora. Tente novamente mais tarde ou reinicie o DSH e exclua novamente.',
+        'dialog.notArchived': 'A sessão não está mais arquivada; a exclusão agendada foi cancelada.',
         'dialog.active': 'A sessão ainda tem trabalho em andamento: {kinds}. Pare-o antes de excluir.',
         'dialog.error': 'Falha ao excluir: {message}',
         'dialog.partial': 'Os registros da sessão foram limpos, mas restam arquivos locais: {path}. Tente novamente para concluir.',
         'dialog.incomplete': 'A limpeza ficou incompleta. Tente novamente.',
         'dialog.timeout': 'A solicitação de exclusão expirou. Tente novamente.',
         'toast.deleted': '“{title}” excluída permanentemente.',
+        'toast.pending': 'A exclusão de “{title}” foi agendada. Ela será destruída permanentemente após reiniciar; desarquive-a antes para cancelar.',
+        'hover.pending': 'Exclusão agendada. A sessão será destruída permanentemente após reiniciar.',
+        'row.pending.aria': 'Exclusão agendada; esta sessão será destruída permanentemente após reiniciar.',
       },
     }
 
@@ -164,6 +205,121 @@ window.__ModuleLoader__.load({
     let translate = key => key
     /** Client services the confirm flow needs; set by `apply`. */
     let runtime = null
+
+    /**
+     * Mirror of the Host pending queue. The Host is authoritative; this
+     * snapshot only drives row decoration and the context-menu state.
+     */
+    let pendingSnapshot = { ids: [] }
+    let pendingSet = new Set()
+    const pendingListeners = new Set()
+
+    /** Notify every pending-state subscriber, containing their failures. */
+    function notifyPending() {
+      for (const listener of pendingListeners) {
+        try {
+          listener()
+        } catch {
+          // Decoration must not break the session list.
+        }
+      }
+    }
+
+    /**
+     * Replace the pending-id snapshot with a deduplicated, safe list.
+     * @param ids - Session identities from the Host or a local action.
+     */
+    function publishPending(ids) {
+      const next = []
+      const seen = new Set()
+      for (const id of ids) {
+        if (typeof id !== 'string' || id.length === 0 || seen.has(id)) continue
+        seen.add(id)
+        next.push(id)
+      }
+      pendingSnapshot = { ids: next }
+      pendingSet = seen
+      notifyPending()
+    }
+
+    /** Re-publish the same ids when only the locale changed. */
+    function touchPending() {
+      pendingSnapshot = { ids: pendingSnapshot.ids }
+      notifyPending()
+    }
+
+    /** Observable source consumed by `contextMenus.observe`. */
+    const pendingSource = {
+      getSnapshot() {
+        return pendingSnapshot
+      },
+      subscribe(listener) {
+        pendingListeners.add(listener)
+        return () => { pendingListeners.delete(listener) }
+      },
+    }
+
+    /** Subscribe a slot component to the pending snapshot. */
+    function usePendingState() {
+      const [snapshot, setSnapshot] = React.useState(pendingSnapshot)
+      React.useEffect(() => {
+        setSnapshot(pendingSnapshot)
+        return pendingSource.subscribe(() => { setSnapshot(pendingSnapshot) })
+      }, [])
+      return snapshot
+    }
+
+    /**
+     * Refresh the pending snapshot from the Host. A failed read leaves the
+     * existing decoration in place instead of making rows flicker.
+     */
+    async function refreshPending() {
+      try {
+        const response = await fetch(PENDING_PATH, {
+          method: 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store',
+        })
+        if (!response.ok) return
+        const payload = await response.json()
+        if (payload === null || typeof payload !== 'object' || payload.ok !== true
+          || !Array.isArray(payload.pending)) return
+        publishPending(payload.pending.map(entry => entry !== null && typeof entry === 'object'
+          ? entry.sessionId
+          : undefined))
+      } catch {
+        // A later focus refresh can restore the mirror.
+      }
+    }
+
+    /**
+     * Mark one Session scheduled without waiting for a round trip.
+     * @param sessionId - Session the Host accepted into its pending queue.
+     */
+    function markPending(sessionId) {
+      if (pendingSet.has(sessionId)) return
+      publishPending([...pendingSnapshot.ids, sessionId])
+    }
+
+    /**
+     * Forget one scheduled Session after a clean immediate deletion.
+     * @param sessionId - Session no longer pending.
+     */
+    function clearPending(sessionId) {
+      if (!pendingSet.has(sessionId)) return
+      publishPending(pendingSnapshot.ids.filter(id => id !== sessionId))
+    }
+
+    /**
+     * Drop pending ids that are no longer archived. Unarchiving is the Host's
+     * cancellation path; this only keeps the local decoration aligned.
+     * @param archivedIds - current archive set from the workspace snapshot.
+     */
+    function prunePending(archivedIds) {
+      const archived = new Set(archivedIds)
+      const next = pendingSnapshot.ids.filter(id => archived.has(id))
+      if (next.length !== pendingSnapshot.ids.length) publishPending(next)
+    }
 
     /** One pending confirmation: `req === null` means the overlay renders nothing. */
     let state = { req: null, phase: 'idle', error: null }
@@ -236,6 +392,13 @@ window.__ModuleLoader__.load({
           setState({ phase: 'error', error: detail })
           return
         }
+        if (result.pending === true) {
+          markPending(req.sessionId)
+          setState({ req: null, phase: 'idle', error: null })
+          notifyScheduled(req.title)
+          return
+        }
+        clearPending(req.sessionId)
         setState({ req: null, phase: 'idle', error: null })
         notifyOutcome(result, req.title)
         await refreshSessionList(req.sessionId)
@@ -251,7 +414,10 @@ window.__ModuleLoader__.load({
      */
     function failureText(error) {
       const code = error !== null && error !== undefined ? error.code : undefined
-      if (code === 'session-resident') return translate('dialog.resident')
+      if (code === 'pending-unavailable' || code === 'session-resident') {
+        return translate('dialog.pendingUnavailable')
+      }
+      if (code === 'session-not-archived') return translate('dialog.notArchived')
       if (code === 'session-active') {
         const raw = Array.isArray(error.activity) ? error.activity : []
         const kinds = raw.map(entry => String(entry !== null && entry !== undefined && entry.kind ? entry.kind : entry)).join(', ')
@@ -362,6 +528,20 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Surface a scheduled deletion with the shared notice overlay.
+     * @param title - display title used in the notice.
+     */
+    function notifyScheduled(title) {
+      const menus = runtime === null ? undefined : runtime.contextMenus
+      if (menus === undefined || typeof menus.notify !== 'function') return
+      try {
+        menus.notify(translate('toast.pending', { title }), true)
+      } catch {
+        // Notice delivery is best-effort; the Host queue already holds the request.
+      }
+    }
+
+    /**
      * @param error - unknown thrown value.
      * @returns a printable message.
      */
@@ -388,6 +568,77 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M9.5 7V4.9c0-.5.4-.9.9-.9h3.2c.5 0 .9.4.9.9V7' }),
       h('path', { d: 'M6.8 7l.7 11.4c.05.9.8 1.6 1.7 1.6h5.6c.9 0 1.65-.7 1.7-1.6L17.2 7' }),
       h('path', { d: 'M10.2 10.6v6M13.8 10.6v6' }))
+    }
+
+    /** Styles for pending decorations; host tokens, no literal colors. */
+    const PENDING_CSS = `
+.dsh-asp-hover-pending{font-size:12px;line-height:20px;font-weight:500;color:var(--dsw-alias-hovercard-label-primary)}
+.dsh-asp-pending-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-state-error-primary)}
+`
+
+    /**
+     * Escape a value for use inside a quoted CSS attribute selector.
+     * @param value - Session identity already accepted by the Host.
+     * @returns the escaped text content of the CSS string.
+     */
+    function escapeCssString(value) {
+      return String(value)
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"')
+        .replace(/\r/g, '\\d ')
+        .replace(/\n/g, '\\a ')
+    }
+
+    /**
+     * Build one row tint rule. The tint is a background image, so the host's
+     * hover, selected, and menu-open fills stay visible underneath it and CSS
+     * module ordering cannot erase the marker.
+     * @param sessionId - pending Session identity.
+     * @returns a row-scoped CSS rule.
+     */
+    function pendingRowRule(sessionId) {
+      const selector = `[data-row-key="session:${escapeCssString(sessionId)}"]`
+      const tint = 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)'
+      return `${selector}{background-image:linear-gradient(${tint},${tint})}`
+    }
+
+    /**
+     * Live stylesheet for pending rows. Slot ownership removes it with the
+     * plugin; the style element is rendered by React, never appended to DOM.
+     */
+    function PendingStyles() {
+      const snapshot = usePendingState()
+      return h('style', null, PENDING_CSS + snapshot.ids.map(pendingRowRule).join(''))
+    }
+
+    /**
+     * One extra line in the Session hover card while deletion is scheduled.
+     * @param props - slot props carrying the Session identity.
+     */
+    function PendingHoverLine(props) {
+      usePendingState()
+      const sessionId = props !== null && props !== undefined ? props.sessionId : undefined
+      if (typeof sessionId !== 'string' || !pendingSet.has(sessionId)) return null
+      return h('div', { className: 'dsh-asp-hover-pending' }, translate('hover.pending'))
+    }
+
+    /**
+     * Non-interactive pending marker at the end of the session row. It gives
+     * the state a non-color cue and an accessible label; hovering hides it
+     * together with the resting strip and reveals the full hover-card line.
+     * @param props - slot props carrying the Session identity.
+     */
+    function PendingTrailingIcon(props) {
+      usePendingState()
+      const sessionId = props !== null && props !== undefined ? props.sessionId : undefined
+      if (typeof sessionId !== 'string' || !pendingSet.has(sessionId)) return null
+      const label = translate('row.pending.aria')
+      return h('span', {
+        className: 'dsh-asp-pending-mark',
+        role: 'img',
+        'aria-label': label,
+        title: label,
+      }, h(TrashGlyph, { size: 12 }))
     }
 
     /** Styles for the confirmation surface; host tokens with safe fallbacks. */
@@ -533,11 +784,48 @@ window.__ModuleLoader__.load({
       runtime = { sessions: ctx.sessions, contextMenus: ctx.contextMenus }
 
       ctx.effect(() => ctx.locale.register(NS, DICTS), 'archived-session-purge: dictionaries')
+      ctx.effect(() => ctx.locale.subscribe(touchPending), 'archived-session-purge: pending locale')
+      ctx.effect(() => {
+        void refreshPending()
+        const list = ctx.workspaces.list
+        const unsubscribe = list !== undefined && list !== null && typeof list.subscribe === 'function'
+          ? list.subscribe(() => {
+            const snapshot = list.getSnapshot()
+            prunePending(snapshot !== null && snapshot !== undefined
+              && Array.isArray(snapshot.archivedSessionIds)
+              ? snapshot.archivedSessionIds
+              : [])
+          })
+          : undefined
+        const onFocus = () => { void refreshPending() }
+        const onVisibility = () => {
+          if (document.visibilityState === 'visible') void refreshPending()
+        }
+        window.addEventListener('focus', onFocus)
+        document.addEventListener('visibilitychange', onVisibility)
+        return () => {
+          if (typeof unsubscribe === 'function') unsubscribe()
+          window.removeEventListener('focus', onFocus)
+          document.removeEventListener('visibilitychange', onVisibility)
+        }
+      }, 'archived-session-purge: pending mirror')
 
       ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
         name: 'contextMenu.icon',
         key: ICON_KEY,
       }, TrashGlyph))
+
+      ctx.slots.inject('sidebar.session.row.hover', () => ctx.slots.register({
+        name: 'sidebar.session.row.hover',
+        id: 'archivedSessionPurge.pendingHover',
+        order: 100,
+      }, PendingHoverLine))
+
+      ctx.slots.inject('sidebar.session.row.trailing', () => ctx.slots.register({
+        name: 'sidebar.session.row.trailing',
+        id: 'archivedSessionPurge.pendingMark',
+        order: 100,
+      }, PendingTrailingIcon))
 
       ctx.effect(() => ctx.contextMenus.register({
         id: 'archivedSessionPurge.delete',
@@ -545,14 +833,30 @@ window.__ModuleLoader__.load({
         order: 700,
         // The archive set decides visibility; watching the workspace snapshot
         // and the locale re-resolves the open menu when a row is archived,
-        // restored, or the language changes underneath it.
-        observe: () => [ctx.workspaces.list, ctx.locale],
+        // restored, or the language changes underneath it. The pending source
+        // swaps the destructive action for its scheduled state.
+        observe: () => [
+          ctx.workspaces.list,
+          ctx.locale,
+          pendingSource,
+        ],
         resolve: ({ sessionId, displayTitle }) => {
           const snapshot = ctx.workspaces.list.getSnapshot()
           const archived = snapshot !== undefined && snapshot !== null
             && Array.isArray(snapshot.archivedSessionIds)
             && snapshot.archivedSessionIds.includes(sessionId)
           if (!archived) return []
+          if (pendingSet.has(sessionId)) {
+            return [{
+              id: 'pending',
+              label: t('menu.pending'),
+              icon: { key: ICON_KEY },
+              disabled: true,
+              separatorBefore: true,
+              afterContent: true,
+              run: () => {},
+            }]
+          }
           return [{
             id: 'delete',
             label: t('menu.label'),
@@ -569,6 +873,11 @@ window.__ModuleLoader__.load({
         name: 'shell.overlay',
         id: 'archivedSessionPurge.confirm',
       }, ConfirmDialog))
+
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'archivedSessionPurge.pendingStyles',
+      }, PendingStyles))
     }
 
     return { inject: ['contextMenus', 'slots', 'locale', 'workspaces', 'sessions'], apply }

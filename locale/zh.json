@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "已归档会话永久删除",
+    "title": "dsh-archived-session-purge",
     "description": "在会话行菜单中永久删除已归档会话，同时清理日志、投影缓存与工作区引用。",
     "detail": "docs/DETAIL.md"
   }

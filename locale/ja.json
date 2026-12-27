@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "アーカイブ済みセッションの完全削除",
+    "title": "dsh-archived-session-purge",
     "description": "セッション行のメニューからアーカイブ済みセッションを完全に削除し、ログ・投影キャッシュ・ワークスペース参照をまとめて片付けます。",
     "detail": "docs/DETAIL.md"
   }

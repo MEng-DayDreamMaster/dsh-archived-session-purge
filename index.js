@@ -2,8 +2,14 @@
  * Host half of `dsh-archived-session-purge`.
  *
  * DSH can archive a Session but never delete one, so this plugin adds the
- * missing terminal operation for archived Sessions only. One authenticated
- * exact route performs the whole lifecycle:
+ * missing terminal operation for archived Sessions only. A cold Session is
+ * retired immediately. A Session that is still resident in this process cannot
+ * be torn down safely from a plugin, because its Agent's disposer belongs to
+ * the Session controller; deleting its files now would let the live copy
+ * rewrite them. Such a Session is durably queued instead, and the queue is
+ * completed on a later activation when the Session is cold.
+ *
+ * Immediate retirement performs the whole lifecycle:
  *
  * 1. prove the identity is a Session, and that no live Agent still holds it;
  * 2. locate the persisted artifact through `sessionPersistence`, never by
@@ -25,10 +31,52 @@ import { lstat, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 
 export const name = 'archived-session-purge'
-export const inject = ['connection', 'workspaceRegistry', 'sessionPersistence']
+export const inject = ['connection', 'workspaceRegistry', 'sessionPersistence', 'storageDomain']
 
 /** Exact route the authenticated connection channel dispatches to this plugin. */
 const PURGE_PATH = '/api/archived-session-purge/delete'
+/** Exact read-only route the browser uses to mirror the durable pending queue. */
+const PENDING_PATH = '/api/archived-session-purge/pending'
+
+/** Domain unit holding deferred deletion records across Host runs. */
+const PENDING_DOMAIN = 'archived_session_purge'
+
+/**
+ * Sessions this plugin is retiring right now. Their own unarchive step must
+ * not look like a user cancellation and erase the retry record.
+ */
+const retiring = new Set()
+
+/**
+ * Domain declaration. The storage facility validates records through a Zod
+ * schema's `parse` method; this dependency-free plugin supplies the tiny
+ * runtime-checking face it needs instead of importing a schema library.
+ */
+const PENDING_SPEC = Object.freeze({
+  name: PENDING_DOMAIN,
+  version: 1,
+  tables: {
+    pending: {
+      valueSchema: Object.freeze({
+        parse(value) {
+          if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+            throw new TypeError('pending purge record must be an object')
+          }
+          if (typeof value.requestedAt !== 'number' || !Number.isFinite(value.requestedAt)) {
+            throw new TypeError('pending purge record must carry a finite requestedAt')
+          }
+          if (value.startedAt !== undefined
+            && (typeof value.startedAt !== 'number' || !Number.isFinite(value.startedAt))) {
+            throw new TypeError('pending purge startedAt must be a finite number when present')
+          }
+          return value.startedAt === undefined
+            ? { requestedAt: value.requestedAt }
+            : { requestedAt: value.requestedAt, startedAt: value.startedAt }
+        },
+      }),
+    },
+  },
+})
 
 /**
  * Session identities are opaque branded strings: the shipped GUI uses both
@@ -51,16 +99,37 @@ function isSafeSessionId(value) {
  * Register the deletion route on the owner-only exact Fetch channel.
  * @param ctx - plugin context carrying the connection and the two storage services.
  */
-export function apply(ctx) {
+export async function apply(ctx) {
+  const pending = await openPendingStore(ctx)
   ctx.effect(
     () => ctx.connection.fetch.register({
       path: PURGE_PATH,
       methods: ['POST'],
       requestBody: 'buffered',
-      fetch: request => purge(ctx, request),
+      fetch: request => purge(ctx, request, pending),
     }),
     'archived-session-purge: exact delete route',
   )
+  ctx.effect(
+    () => ctx.connection.fetch.register({
+      path: PENDING_PATH,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: () => listPending(ctx, pending),
+    }),
+    'archived-session-purge: pending state route',
+  )
+  // Unarchiving is the documented way to retract a scheduled deletion. It can
+  // arrive from any surface, so cancellation belongs to the Host operation,
+  // not to one particular menu item.
+  ctx.on('workspace/session-unarchiving', async (request) => {
+    const sessionId = request !== null && typeof request === 'object' ? request.sessionId : undefined
+    if (typeof sessionId !== 'string' || !isSafeSessionId(sessionId) || pending === null) return
+    // The retirement itself unarchives the Session after all references are
+    // cleared; that internal step must not delete the retry marker early.
+    if (retiring.has(sessionId)) return
+    await cancelQueuedPending(ctx, pending, sessionId)
+  })
   // A deletion that was interrupted after the references moved but before the
   // row could disappear leaves an archived or pinned id without stored files.
   // Retire those dangling references once per activation, silently: an id that
@@ -68,6 +137,182 @@ export function apply(ctx) {
   void reconcileDanglingReferences(ctx).catch((error) => {
     warn(ctx, `dangling-reference cleanup failed: ${messageOf(error)}`)
   })
+  // Retry work that a previous process had to defer. A resident or active
+  // Session stays queued; a Session that was unarchived while the queue was
+  // dormant is simply forgotten.
+  void sweepPending(ctx, pending).catch((error) => {
+    warn(ctx, `pending-reference cleanup failed: ${messageOf(error)}`)
+  })
+}
+
+/**
+ * Open this plugin's durable pending queue. A failure leaves immediate
+ * deletion available and reports the missing queue through the routes.
+ * @param ctx - plugin context carrying the storage facility.
+ * @returns the pending table, or null when the queue cannot be opened.
+ */
+async function openPendingStore(ctx) {
+  try {
+    const domain = await ctx.storageDomain.open(PENDING_SPEC)
+    try {
+      ctx.effect(() => () => domain.close(), 'archived-session-purge: pending store')
+    } catch (error) {
+      await domain.close().catch(() => {})
+      throw error
+    }
+    return domain.table('pending')
+  } catch (error) {
+    warn(ctx, `pending purge queue unavailable: ${messageOf(error)}`)
+    return null
+  }
+}
+
+/**
+ * @param ctx - plugin context.
+ * @param sessionId - Session identity to test.
+ * @returns whether this process still owns a live Agent or Session for it.
+ */
+function isResident(ctx, sessionId) {
+  return ctx.get('agents')?.get(sessionId) !== undefined
+    || ctx.get('sessions')?.get(sessionId) !== undefined
+}
+
+/**
+ * @param ctx - plugin context.
+ * @returns session ids the registry currently considers archived.
+ */
+function archivedIds(ctx) {
+  return new Set(ctx.workspaceRegistry.archivedSessionIds)
+}
+
+/**
+ * Forget a pending record without letting a storage fault obscure the main
+ * answer.
+ * @param ctx - plugin context used for diagnostics.
+ * @param pending - pending table, when available.
+ * @param sessionId - Session whose queued request is retired.
+ */
+async function forgetPending(ctx, pending, sessionId) {
+  if (pending === null) return
+  try {
+    await pending.delete(sessionId)
+  } catch (error) {
+    warn(ctx, `could not drop pending purge for ${sessionId}: ${messageOf(error)}`)
+  }
+}
+
+/**
+ * Retract only a request that has not begun retiring. Once retirement touched
+ * references, an unarchive can no longer cancel it safely.
+ * @param ctx - plugin context used for diagnostics.
+ * @param pending - pending table, when available.
+ * @param sessionId - Session whose queued request is retracted.
+ */
+async function cancelQueuedPending(ctx, pending, sessionId) {
+  if (pending === null) return
+  const record = pending.get(sessionId)
+  if (record === undefined || record.startedAt !== undefined) return
+  try {
+    await pending.delete(sessionId)
+  } catch (error) {
+    warn(ctx, `could not cancel pending purge for ${sessionId}: ${messageOf(error)}`)
+  }
+}
+
+/**
+ * Read the queue for the browser, omitting stale records whose Session was
+ * unarchived while the plugin was inactive.
+ * @param ctx - plugin context.
+ * @param pending - pending table, when available.
+ * @returns a no-store JSON response listing archived pending Sessions.
+ */
+function listPending(ctx, pending) {
+  if (pending === null) {
+    return json({
+      ok: false,
+      error: 'pending-unavailable',
+      message: 'The pending purge queue is unavailable.',
+    }, 503)
+  }
+  const archived = archivedIds(ctx)
+  const records = []
+  for (const [sessionId, record] of pending.entries()) {
+    if (!archived.has(sessionId) || !isSafeSessionId(sessionId)) continue
+    records.push(record.startedAt === undefined
+      ? { sessionId, requestedAt: record.requestedAt }
+      : { sessionId, requestedAt: record.requestedAt, startedAt: record.startedAt })
+  }
+  records.sort((left, right) => left.requestedAt - right.requestedAt
+    || left.sessionId.localeCompare(right.sessionId))
+  return json({ ok: true, pending: records })
+}
+
+/**
+ * Complete queued deletions that became possible while no process held the
+ * Session. This runs once per activation, before a user can normally act on
+ * the new window. Resident or active Sessions remain queued.
+ * @param ctx - plugin context.
+ * @param pending - pending table, when available.
+ */
+async function sweepPending(ctx, pending) {
+  if (pending === null) return
+  for (const [sessionId] of [...pending.entries()]) {
+    try {
+      const record = pending.get(sessionId)
+      if (record === undefined) continue
+      if (!isSafeSessionId(sessionId)) {
+        await pending.delete(sessionId)
+        continue
+      }
+      // A queued-but-never-started request is retractable by unarchiving. A
+      // started request may already have lost its references, so it must run
+      // to completion even though the archive flag has moved.
+      if (record.startedAt === undefined
+        && !ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)) {
+        await pending.delete(sessionId)
+        continue
+      }
+      if (isResident(ctx, sessionId)) continue
+      let activity
+      try {
+        activity = await ctx.waterfall('workspace/session-activity', { sessionId }, () => Promise.resolve([]))
+      } catch (error) {
+        warn(ctx, `could not check pending purge activity for ${sessionId}: ${messageOf(error)}`)
+        continue
+      }
+      if (Array.isArray(activity) && activity.length > 0) continue
+      if (record.startedAt === undefined) {
+        // Last check before the irreversible step; an unarchive racing this
+        // sweep wins by making the Session no longer archived.
+        if (!ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)) {
+          await pending.delete(sessionId)
+          continue
+        }
+        // Mark the request as started before touching any registry reference.
+        // A crash then leaves enough information to finish the cleanup rather
+        // than mistaking the intermediate state for a cancellation.
+        await pending.put(sessionId, { requestedAt: record.requestedAt, startedAt: Date.now() })
+      }
+      const outcome = await retireOutcome(ctx, sessionId)
+      if (outcome.body.ok) {
+        await pending.delete(sessionId)
+      } else {
+        warn(ctx, `pending purge incomplete for ${sessionId}: ${outcome.body.error ?? 'files remain'}`)
+        // A registry failure rolled the archive flag back, so the request is
+        // still retractable by a later unarchive. Clear the progress marker.
+        if (outcome.body.error === 'registry-write-failed'
+          && ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)) {
+          try {
+            await pending.put(sessionId, { requestedAt: record.requestedAt })
+          } catch (error) {
+            warn(ctx, `could not reset pending purge state for ${sessionId}: ${messageOf(error)}`)
+          }
+        }
+      }
+    } catch (error) {
+      warn(ctx, `pending purge failed for ${sessionId}: ${messageOf(error)}`)
+    }
+  }
 }
 
 /**
@@ -160,13 +405,14 @@ async function sweepProjectionCache(ctx, persistence, loaded) {
 }
 
 /**
- * Authenticate-independent request shell: validate the envelope, refuse a live
- * Session, and contain every failure as a JSON answer instead of a broken socket.
+ * Request shell: validate the envelope, queue a resident Session, and contain
+ * every failure as a JSON answer instead of a broken socket.
  * @param ctx - plugin context.
  * @param request - buffered POST request.
+ * @param pending - durable pending table, when available.
  * @returns JSON response describing the deletion or its refusal.
  */
-async function purge(ctx, request) {
+async function purge(ctx, request, pending) {
   let input
   try {
     input = await request.json()
@@ -179,21 +425,17 @@ async function purge(ctx, request) {
   if (!isSafeSessionId(sessionId)) {
     return json({ ok: false, error: 'bad-session-id', message: 'sessionId must be one Session identity.' }, 400)
   }
-  // A Session that is still loaded in this process keeps being listed from
-  // memory (`session-query` merges live Sessions over persistence), and only
-  // its own owner can dispose its Agent. Deleting its files here would leave a
-  // live copy that keeps the row and undoes the deletion, so refuse instead.
-  const resident = ctx.get('agents')?.get(sessionId) !== undefined
-    || ctx.get('sessions')?.get(sessionId) !== undefined
-  if (resident) {
+  const registry = ctx.workspaceRegistry
+  if (!registry.archivedSessionIds.includes(sessionId)) {
+    await cancelQueuedPending(ctx, pending, sessionId)
     return json({
       ok: false,
-      error: 'session-resident',
-      message: 'The session is still loaded in this Harness process. Restart DeepSeek Harness, then delete it again.',
+      error: 'session-not-archived',
+      message: 'The session is no longer archived; its pending deletion was canceled.',
     }, 409)
   }
-  // Only work that still runs can block a cold Session's deletion; ask the
-  // same admission seam the archive flow uses.
+  // Running work blocks both immediate deletion and scheduling: a restart
+  // must not silently destroy a live job, subagent, or reminder.
   let activity
   try {
     activity = await ctx.waterfall('workspace/session-activity', { sessionId }, () => Promise.resolve([]))
@@ -209,8 +451,46 @@ async function purge(ctx, request) {
       activity,
     }, 409)
   }
+  // A resident Session's Agent is owned by the Session controller; this plugin
+  // has no safe way to tear it down and delete its files in the same process.
+  // Preserve the intent and finish on a later activation, once the Agent is
+  // cold. The archive marker and files stay untouched until then, so an
+  // unarchive can still retract the request without a half-deleted Session.
+  if (isResident(ctx, sessionId)) {
+    if (pending === null) {
+      return json({
+        ok: false,
+        error: 'pending-unavailable',
+        message: 'The session is still loaded, and the pending purge queue is unavailable.',
+      }, 503)
+    }
+    try {
+      const existing = pending.get(sessionId)
+      await pending.put(
+        sessionId,
+        existing !== undefined && existing.startedAt !== undefined
+          ? existing
+          : { requestedAt: Date.now() },
+      )
+    } catch (error) {
+      return json({ ok: false, error: 'pending-write-failed', message: messageOf(error) }, 500)
+    }
+    // An unarchive may have won the race while the durable write was in
+    // flight. Drop the stale request instead of scheduling a deleted row.
+    if (!registry.archivedSessionIds.includes(sessionId)) {
+      await cancelQueuedPending(ctx, pending, sessionId)
+      return json({
+        ok: false,
+        error: 'session-not-archived',
+        message: 'The session is no longer archived; its pending deletion was canceled.',
+      }, 409)
+    }
+    return json({ ok: true, pending: true, sessionId }, 202)
+  }
   try {
-    return await retire(ctx, sessionId)
+    const outcome = await retireOutcome(ctx, sessionId)
+    if (outcome.body.ok) await forgetPending(ctx, pending, sessionId)
+    return json(outcome.body, outcome.status)
   } catch (error) {
     warn(ctx, `purge failed for ${sessionId}: ${messageOf(error)}`)
     return json({ ok: false, error: 'purge-failed', message: messageOf(error) }, 500)
@@ -221,9 +501,24 @@ async function purge(ctx, request) {
  * Retire one Session across both sides and verify the result.
  * @param ctx - plugin context.
  * @param sessionId - validated Session identity.
- * @returns JSON response with the registry, file, and cache outcomes.
+ * @returns HTTP status and body with the registry, file, and cache outcomes.
  */
-async function retire(ctx, sessionId) {
+async function retireOutcome(ctx, sessionId) {
+  retiring.add(sessionId)
+  try {
+    return await retireSession(ctx, sessionId)
+  } finally {
+    retiring.delete(sessionId)
+  }
+}
+
+/**
+ * Perform the registry-first retirement and its read-back verification.
+ * @param ctx - plugin context.
+ * @param sessionId - validated Session identity.
+ * @returns HTTP status and body with the registry, file, and cache outcomes.
+ */
+async function retireSession(ctx, sessionId) {
   const registry = ctx.workspaceRegistry
   const persistence = ctx.sessionPersistence
   const archived = registry.archivedSessionIds.includes(sessionId)
@@ -261,12 +556,15 @@ async function retire(ctx, sessionId) {
         rollback = `failed: ${messageOf(failure)}`
       }
     }
-    return json({
-      ok: false,
-      error: 'registry-write-failed',
-      message: messageOf(error),
-      rollback,
-    }, 500)
+    return {
+      status: 500,
+      body: {
+        ok: false,
+        error: 'registry-write-failed',
+        message: messageOf(error),
+        rollback,
+      },
+    }
   }
 
   // Connected Clients fold this forwarded event into their Session list; the
@@ -293,28 +591,31 @@ async function retire(ctx, sessionId) {
   const dirGone = files.dir === null ? true : await absent(files.dir)
   const ok = files.residual.length === 0 && stored === 'gone' && !archivedNow && !stillAccounted && dirGone
 
-  return json({
-    ok,
-    warnings,
-    sessionId,
-    wasArchived: archived,
-    wasPinned: pinned,
-    workspaceCount: accounted,
-    registry: {
-      unarchived: steps.includes('unarchive'),
-      unpinned: steps.includes('unpin'),
-      detached: accounted,
-      archivedNow,
-      stillAccounted,
+  return {
+    status: 200,
+    body: {
+      ok,
+      warnings,
+      sessionId,
+      wasArchived: archived,
+      wasPinned: pinned,
+      workspaceCount: accounted,
+      registry: {
+        unarchived: steps.includes('unarchive'),
+        unpinned: steps.includes('unpin'),
+        detached: accounted,
+        archivedNow,
+        stillAccounted,
+      },
+      files: {
+        location: files.location,
+        dir: files.dir,
+        gone: files.gone,
+        residual: files.residual,
+      },
+      cache,
     },
-    files: {
-      location: files.location,
-      dir: files.dir,
-      gone: files.gone,
-      residual: files.residual,
-    },
-    cache,
-  }, 200)
+  }
 }
 
 /**
